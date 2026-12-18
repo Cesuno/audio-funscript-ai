@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Data, caches, and generated artifacts
+data/
+eval_cache/
+uploads/
+output/
+*.npz
+*.npy
+*.funscript
+
+# Model checkpoints
+models/
+*.pt
+*.pth
+*.ckpt
+
+# Editors and OS
+.DS_Store
+*.swp
+*.swo
+.idea/
+.vscode/
