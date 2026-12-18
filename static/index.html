@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Funscript DSP Bench &amp; Sync Evaluator</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header / Transport Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>Funscript DSP Bench</h1>
+        <span id="statusBadge" class="status-badge status-idle">Idle</span>
+      </div>
+
+      <div class="transport">
+        <button id="btnPlayPause" class="btn btn-icon" title="Play / Pause (Space)" disabled>
+          <span id="playIcon">&#9654;</span>
+        </button>
+        <button id="btnStop" class="btn btn-icon" title="Stop &amp; Return to Start" disabled>&#9632;</button>
+        <div class="rate-group" title="Playback Speed">
+          <button class="rate-btn" data-rate="0.5">0.5&times;</button>
+          <button class="rate-btn active" data-rate="1.0">1.0&times;</button>
+          <button class="rate-btn" data-rate="1.5">1.5&times;</button>
+          <button class="rate-btn" data-rate="2.0">2.0&times;</button>
+        </div>
+        <div class="time-readout">
+          <span id="currentTime">00:00.000</span>
+          <span class="sep">/</span>
+          <span id="totalDuration">00:00.000</span>
+        </div>
+        <span id="bpmBadge" class="bpm-badge">BPM: &mdash;</span>
+        <span id="engineBadge" class="bpm-badge hidden">DSP</span>
+      </div>
+
+      <div class="topbar-actions">
+        <label class="toggle-chip" title="Auto-scroll timeline with playhead">
+          <input type="checkbox" id="chkFollowPlayhead" checked />
+          <span>Follow</span>
+        </label>
+        <button id="btnZoomOut" class="btn btn-sm" title="Zoom Out">&minus;</button>
+        <button id="btnZoomIn" class="btn btn-sm" title="Zoom In">+</button>
+        <button id="btnZoomFit" class="btn btn-sm" title="Fit Full Track">Fit</button>
+      </div>
+    </header>
+
+    <!-- Main Body: Sidebar + Workspace -->
+    <div class="workspace">
+      <!-- Left Parameter Sidebar -->
+      <aside class="sidebar">
+        <section class="panel-section">
+          <div class="section-header">
+            <h2>1. Media &amp; Reference</h2>
+          </div>
+
+          <div class="field">
+            <label for="mediaSelect">Workspace Audio / Video</label>
+            <div class="row-inline">
+              <select id="mediaSelect">
+                <option value="">-- Select media file --</option>
+              </select>
+              <button id="btnRefreshFiles" class="btn btn-sm" title="Refresh workspace files">&#8635;</button>
+            </div>
+          </div>
+
+          <div id="dropZone" class="drop-zone">
+            <input type="file" id="mediaUploadInput" accept="audio/*,video/*" hidden />
+            <span>Drop audio/video here or <button type="button" id="btnBrowseMedia" class="link-btn">browse</button></span>
+          </div>
+
+          <div class="field mt-sm">
+            <label for="refSelect">Reference .funscript (Optional)</label>
+            <div class="row-inline">
+              <select id="refSelect">
+                <option value="">-- None --</option>
+              </select>
+              <button id="btnClearRef" class="btn btn-sm" title="Clear Reference">&times;</button>
+            </div>
+          </div>
+          <div class="row-inline mt-xs">
+            <input type="file" id="refUploadInput" accept=".funscript,.json" hidden />
+            <button type="button" id="btnUploadRef" class="btn btn-sm btn-secondary full-width">Upload Reference .funscript</button>
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-header">
+            <h2>2. Engine &amp; Style</h2>
+            <button id="btnResetParams" class="link-btn" type="button">Reset Defaults</button>
+          </div>
+          <div class="radio-group">
+            <label class="radio-card">
+              <input type="radio" name="style" value="music" checked />
+              <div>
+                <strong>Music (PMV)</strong>
+                <small>Kick-locked + energy strokes</small>
+              </div>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="style" value="clench" />
+              <div>
+                <strong>Clench / Cock Hero</strong>
+                <small>Tactile beat vibration ticks</small>
+              </div>
+            </label>
+          </div>
+          <label class="checkbox-row mt-sm">
+            <input type="checkbox" id="paramAutoTune" checked />
+            <span>Auto-Tune Segments (per-section DSP)</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="paramDspOnly" />
+            <span>DSP Only (skip neural TCN)</span>
+          </label>
+        </section>
+
+        <section class="panel-section" id="musicParamsGroup">
+          <div class="section-header">
+            <h2>3. Dynamics &amp; Response</h2>
+          </div>
+          <div class="slider-field">
+            <div class="slider-label">
+              <label for="paramCurvePower">Curve Power (&gamma;)</label>
+              <span class="val-group">
+                <span id="valCurvePower" class="num-val">Auto</span>
+                <button type="button" class="auto-pin hidden" data-clear-override="curve_power" title="Revert to Auto">Auto</button>
+              </span>
+            </div>
+            <input type="range" id="paramCurvePower" min="0.5" max="4.0" step="0.05" value="1.8" />
+          </div>
+          <div class="slider-field">
+            <div class="slider-label">
+              <label for="paramMinStroke">Min Stroke Depth</label>
+              <span class="val-group">
+                <span id="valMinStroke" class="num-val">Auto</span>
+                <button type="button" class="auto-pin hidden" data-clear-override="min_stroke" title="Revert to Auto">Auto</button>
+              </span>
+            </div>
+            <input type="range" id="paramMinStroke" min="0.0" max="0.5" step="0.01" value="0.08" />
+          </div>
+          <div class="slider-field">
+            <div class="slider-label">
+              <label for="paramSilenceThresh">Silence Threshold</label>
+              <span class="val-group">
+                <span id="valSilenceThresh" class="num-val">Auto</span>
+                <button type="button" class="auto-pin hidden" data-clear-override="silence_thresh" title="Revert to Auto">Auto</button>
+              </span>
+            </div>
+            <input type="range" id="paramSilenceThresh" min="0.0" max="0.2" step="0.005" value="0.035" />
+          </div>
+        </section>
+
+        <section class="panel-section hidden" id="clenchParamsGroup">
+          <div class="section-header">
+            <h2>3. Vibration Settings</h2>
+          </div>
+          <div class="slider-field">
+            <div class="slider-label">
+              <label for="paramTickAmplitude">Tick Amplitude</label>
+              <span id="valTickAmplitude" class="num-val">8.0</span>
+            </div>
+            <input type="range" id="paramTickAmplitude" min="2.0" max="50.0" step="0.5" value="8.0" />
+          </div>
+          <div class="slider-field">
+            <div class="slider-label">
+              <label for="paramTickCenter">Tick Center</label>
+              <span id="valTickCenter" class="num-val">50.0</span>
+            </div>
+            <input type="range" id="paramTickCenter" min="10.0" max="90.0" step="1.0" value="50.0" />
+          </div>
+          <div class="slider-field">
+            <div class="slider-label">
+              <label for="paramAccentRatio">Accent Ratio</label>
+              <span class="val-group">
+                <span id="valAccentRatio" class="num-val">Auto</span>
+                <button type="button" class="auto-pin hidden" data-clear-override="accent_ratio" title="Revert to Auto">Auto</button>
+              </span>
+            </div>
+            <input type="range" id="paramAccentRatio" min="0.1" max="0.99" step="0.01" value="0.85" />
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="paramPureTick" />
+            <span>Pure Tick (disable accent expansion)</span>
+          </label>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-header">
+            <h2>4. Kick Detection &amp; Timing</h2>
+          </div>
+          <div class="slider-field">
+            <div class="slider-label">
+              <label for="paramKickSensitivity">Kick Sensitivity</label>
+              <span class="val-group">
+                <span id="valKickSensitivity" class="num-val">Auto</span>
+                <button type="button" class="auto-pin hidden" data-clear-override="kick_sensitivity" title="Revert to Auto">Auto</button>
+              </span>
+            </div>
+            <input type="range" id="paramKickSensitivity" min="0.4" max="2.0" step="0.05" value="1.0" />
+          </div>
+          <div class="slider-field">
+            <div class="slider-label">
+              <label for="paramKickBoost">Kick Boost</label>
+              <span class="val-group">
+                <span id="valKickBoost" class="num-val">Auto</span>
+                <button type="button" class="auto-pin hidden" data-clear-override="kick_boost" title="Revert to Auto">Auto</button>
+              </span>
+            </div>
+            <input type="range" id="paramKickBoost" min="0.6" max="1.6" step="0.02" value="1.0" />
+          </div>
+          <div class="slider-field">
+            <div class="slider-label">
+              <label for="paramLatencyMs">Latency Offset (ms)</label>
+              <span id="valLatencyMs" class="num-val">0</span>
+            </div>
+            <input type="range" id="paramLatencyMs" min="-100" max="100" step="5" value="0" />
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-header">
+            <h2>5. Physical Kinematics</h2>
+          </div>
+          <div class="slider-field">
+            <div class="slider-label">
+              <label for="paramMaxSpeed">Max Speed (units/s)</label>
+              <span class="val-group">
+                <span id="valMaxSpeed" class="num-val">Auto</span>
+                <button type="button" class="auto-pin hidden" data-clear-override="max_speed" title="Revert to Auto">Auto</button>
+              </span>
+            </div>
+            <input type="range" id="paramMaxSpeed" min="100" max="1000" step="10" value="450" />
+          </div>
+          <div class="slider-field">
+            <div class="slider-label">
+              <label for="paramMinInterval">Min Interval (ms)</label>
+              <span class="val-group">
+                <span id="valMinInterval" class="num-val">Auto</span>
+                <button type="button" class="auto-pin hidden" data-clear-override="min_interval_ms" title="Revert to Auto">Auto</button>
+              </span>
+            </div>
+            <input type="range" id="paramMinInterval" min="50" max="400" step="5" value="130" />
+          </div>
+          <div class="slider-label mt-xs">
+            <label class="checkbox-row" style="margin-top:0">
+              <input type="checkbox" id="paramAllowBounce" checked />
+              <span>Allow Bounce Subdivisions</span>
+            </label>
+            <button type="button" id="btnAutoBounce" class="auto-pin hidden" data-clear-override="allow_bounce" title="Revert to Auto">Auto</button>
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-header">
+            <h2>6. Beat Tracking</h2>
+          </div>
+          <div class="row-2col">
+            <div class="field">
+              <label for="paramTargetBpm">Target BPM Hint</label>
+              <input type="number" id="paramTargetBpm" placeholder="Auto" min="40" max="240" step="0.5" />
+            </div>
+            <div class="field">
+              <label for="paramWindowSec">Window (sec)</label>
+              <input type="number" id="paramWindowSec" value="60" min="15" max="180" step="5" />
+            </div>
+          </div>
+        </section>
+
+        <div class="sidebar-footer">
+          <button id="btnGenerate" class="btn btn-primary full-width" disabled>Generate &amp; Evaluate</button>
+          <button id="btnExport" class="btn btn-secondary full-width" disabled>Export .funscript</button>
+        </div>
+      </aside>
+
+      <!-- Right Main Content: Master Timeline + Analytics Tabs -->
+      <main class="main-pane">
+        <!-- Timeline Section -->
+        <section class="timeline-card">
+          <div class="layer-bar">
+            <div class="layer-toggles">
+              <span class="bar-label">Layers:</span>
+              <label class="chip"><input type="checkbox" id="layerWaveform" checked /> Waveform &amp; RMS</label>
+              <label class="chip"><input type="checkbox" id="layerMelspec" checked /> Mel-Spec</label>
+              <label class="chip"><input type="checkbox" id="layerKicks" checked /> Kicks</label>
+              <label class="chip"><input type="checkbox" id="layerBeats" checked /> Beats</label>
+              <label class="chip"><input type="checkbox" id="layerOnsets" /> Onsets</label>
+              <label class="chip"><input type="checkbox" id="layerLagVectors" checked /> Lag Vectors</label>
+              <label class="chip"><input type="checkbox" id="layerGenerated" checked /> Generated</label>
+              <label class="chip"><input type="checkbox" id="layerReference" checked /> Reference</label>
+            </div>
+            <div class="mel-scale-wrap">
+              <label for="melColormap">Spec Palette:</label>
+              <select id="melColormap">
+                <option value="magma">Magma</option>
+                <option value="viridis">Viridis</option>
+                <option value="cyan">Cyan-Hot</option>
+                <option value="gray">Grayscale</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="minimap-wrap">
+            <canvas id="minimapCanvas"></canvas>
+          </div>
+
+          <div class="timeline-wrap">
+            <canvas id="timelineCanvas"></canvas>
+            <div id="timelineTooltip" class="timeline-tooltip hidden"></div>
+            <div id="emptyState" class="empty-state">
+              Select or drop an audio/video file in the sidebar to begin evaluation.
+            </div>
+          </div>
+        </section>
+
+        <!-- Evaluation Analytics Tabs -->
+        <section class="analytics-card">
+          <div class="tabs-header">
+            <div class="tab-buttons">
+              <button class="tab-btn active" data-tab="sync">1. Sync Lag</button>
+              <button class="tab-btn" data-tab="dynamics">2. Dynamics &amp; Energy</button>
+              <button class="tab-btn" data-tab="bands">3. Frequency Response</button>
+              <button class="tab-btn" data-tab="summary">4. Summary &amp; Reference Delta</button>
+            </div>
+            <div id="tabQuickKpis" class="quick-kpis"></div>
+          </div>
+
+          <div class="tabs-body">
+            <!-- Tab 1: Sync Lag -->
+            <div class="tab-pane active" id="tab-sync">
+              <div class="subtoolbar">
+                <div class="segmented">
+                  <button class="seg-btn active" data-lag-mode="kick_matched">Kick-Matched Lag</button>
+                  <button class="seg-btn" data-lag-mode="beat_matched">Beat-Matched Lag</button>
+                  <button class="seg-btn" data-lag-mode="onset_matched">Onset-Matched Lag</button>
+                  <button class="seg-btn" data-lag-mode="pulse_matched">Nearest Pulse</button>
+                </div>
+                <div id="lagStatsRow" class="stat-pills"></div>
+              </div>
+              <div class="chart-grid-2">
+                <div class="chart-box">
+                  <div class="chart-title">Sync Lag Distribution (ms) + Normal Fit</div>
+                  <canvas id="lagHistCanvas"></canvas>
+                </div>
+                <div class="chart-box">
+                  <div class="chart-title">Lag vs. Time (Tempo Drift Check &mdash; click point to seek)</div>
+                  <canvas id="lagScatterCanvas"></canvas>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 2: Dynamics & Energy -->
+            <div class="tab-pane" id="tab-dynamics">
+              <div class="subtoolbar">
+                <div id="dynStatsRow" class="stat-pills"></div>
+              </div>
+              <div class="chart-grid-2">
+                <div class="chart-box">
+                  <div class="chart-title">Audio RMS vs. Stroke Travel (with Theoretical E<sup>&gamma;</sup> Curve)</div>
+                  <canvas id="dynAmpCanvas"></canvas>
+                </div>
+                <div class="chart-box">
+                  <div class="chart-title">Audio RMS vs. Stroke Velocity (units/sec)</div>
+                  <canvas id="dynVelCanvas"></canvas>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 3: Frequency Band Sensitivity -->
+            <div class="tab-pane" id="tab-bands">
+              <div class="subtoolbar">
+                <div id="bandStatsRow" class="stat-pills"></div>
+                <label class="chip">
+                  <input type="checkbox" id="chkBandFollowZoom" checked />
+                  Sync to Timeline Zoom
+                </label>
+              </div>
+              <div class="chart-grid-1">
+                <div class="chart-box">
+                  <div class="chart-title">3-Band Spectral Flux (Low 20&ndash;250Hz / Mid 250&ndash;4kHz / High 4k&ndash;8kHz) vs. Stroke Cadence</div>
+                  <canvas id="bandFluxCanvas"></canvas>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 4: Summary & Reference Comparison -->
+            <div class="tab-pane" id="tab-summary">
+              <div class="summary-grid">
+                <div class="summary-table-wrap">
+                  <h3>Engine &amp; Sync Metrics</h3>
+                  <table class="metrics-table" id="summaryTable">
+                    <tbody></tbody>
+                  </table>
+                  <h3 class="mt-sm">Auto-Tuned Schedule Ranges</h3>
+                  <table class="metrics-table" id="scheduleTable">
+                    <tbody>
+                      <tr><td colspan="2" class="muted">Run generation to inspect segment parameter ranges.</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div class="summary-table-wrap">
+                  <h3>Reference Script Comparison (&plusmn;50ms Window)</h3>
+                  <table class="metrics-table" id="refTable">
+                    <tbody>
+                      <tr><td colspan="2" class="muted">Load a reference .funscript to compare MAE, RMSE, and Alignment F1.</td></tr>
+                    </tbody>
+                  </table>
+                  <div class="chart-box mt-sm" style="height: 170px;">
+                    <div class="chart-title">Velocity Profile Comparison (Generated vs. Reference)</div>
+                    <canvas id="speedCmpCanvas"></canvas>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <audio id="audioPlayer" preload="auto" crossorigin="anonymous"></audio>
+  <script src="/static/app.js"></script>
+</body>
+</html>
